@@ -66,15 +66,23 @@ export function solveConstraint(preset, path, closed) {
   for (let i = 0; i < n; i++) {
     if (!isExtremum(i)) continue;
     const [x, y] = path[i];
-    const score = parallelScore(preset.grad_f(x, y), preset.grad_g(x, y));
-    candidates.push({ x, y, f: fs[i], score, index: i });
+    const gf = preset.grad_f(x, y);
+    const gfMag = Math.hypot(gf[0], gf[1]);
+    const score = parallelScore(gf, preset.grad_g(x, y));
+    candidates.push({ x, y, f: fs[i], score, gfMag, index: i });
   }
-  // A local extremum along an *open* curve may just be a domain-boundary
-  // artifact where ∇f is not parallel to ∇g. Keep only genuinely parallel
-  // candidates — the real Lagrange points.
+  // Keep only genuinely parallel candidates — the real Lagrange points. This
+  // also rejects sampling noise and open-curve boundary artifacts (both have a
+  // high parallel score). We additionally keep any point where ∇f ≈ 0: an
+  // unconstrained critical point sitting on the curve (e.g. a paraboloid's apex
+  // lying on the trail) is trivially a Lagrange point (λ = 0) but its parallel
+  // score is undefined/noisy. "≈ 0" is relative to how steep this terrain gets,
+  // so it works for both gentle and steep peaks without admitting noise.
   const meanF = fs.reduce((s, v) => s + v, 0) / n;
   const PARALLEL = 0.15;
-  let parallelSet = candidates.filter((c) => c.score <= PARALLEL);
+  const maxGf = candidates.reduce((m, c) => Math.max(m, c.gfMag), 0);
+  const FLAT_GRAD = Math.max(1e-6, 0.04 * maxGf);
+  let parallelSet = candidates.filter((c) => c.score <= PARALLEL || c.gfMag <= FLAT_GRAD);
 
   // Dense sampling (and flat plateaus) can flag many adjacent indices for the
   // same extremum. Cluster candidates whose indices are close and keep the
