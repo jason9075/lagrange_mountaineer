@@ -4,13 +4,14 @@
 
 import * as THREE from 'three';
 
-/** Nord-flavoured elevation ramp: low = teal/blue, high = yellow/brown. */
+/** Natural mountain elevation ramp: valley grass → earth → rock → snow. */
 const RAMP = [
-  { t: 0.0, c: new THREE.Color(0x5e81ac) },
-  { t: 0.35, c: new THREE.Color(0x8fbcbb) },
-  { t: 0.6, c: new THREE.Color(0xa3be8c) },
-  { t: 0.8, c: new THREE.Color(0xebcb8b) },
-  { t: 1.0, c: new THREE.Color(0xd08770) },
+  { t: 0.0, c: new THREE.Color(0x2f5d34) }, // deep valley pine
+  { t: 0.28, c: new THREE.Color(0x5a8b3a) }, // grassy meadow
+  { t: 0.5, c: new THREE.Color(0x93894f) }, // dry earth
+  { t: 0.68, c: new THREE.Color(0x8a6f52) }, // rock / soil
+  { t: 0.84, c: new THREE.Color(0x9a9791) }, // bare scree
+  { t: 1.0, c: new THREE.Color(0xf6f7f5) }, // snow cap
 ];
 
 /** Sample the ramp at normalised height u ∈ [0,1]. */

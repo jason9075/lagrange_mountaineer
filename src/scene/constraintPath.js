@@ -31,9 +31,9 @@ export function createConstraintPath(pathPoints, preset, opts = {}) {
     closed,
   );
   const material = new THREE.MeshStandardMaterial({
-    color: 0xd8dee9,
-    roughness: 0.6,
-    metalness: 0.1,
+    color: 0xb5763b, // packed-dirt trail
+    roughness: 0.95,
+    metalness: 0.0,
   });
 
   const group = new THREE.Group();

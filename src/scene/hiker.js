@@ -15,8 +15,8 @@ export function createHiker() {
   const group = new THREE.Group();
   group.name = 'hiker';
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xbf616a, roughness: 0.5 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xebcb8b, roughness: 0.5 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 }); // red jacket
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xe8b98a, roughness: 0.6 }); // skin/hat
 
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.22, 12), bodyMat);
   body.position.y = 0.11;

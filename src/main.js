@@ -8,13 +8,18 @@
  */
 
 import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import renderMathInElement from 'katex/dist/contrib/auto-render';
 import 'katex/dist/katex.min.css';
 import Prism from 'prismjs';
 import 'prismjs/components/prism-javascript.js';
-import 'prism-themes/themes/prism-nord.css';
+import 'prism-themes/themes/prism-duotone-earth.css';
 
-import { PRESETS } from './presets.js';
+import hdrUrl from '../assets/horn-koppe_spring_1k.hdr?url';
+
+import {
+  TERRAINS, ROUTES, DEFAULT_TERRAIN, DEFAULT_ROUTE, combinePreset,
+} from './presets.js';
 import { projectToConstraint, parallelScore } from './math/gradient.js';
 import { sampleConstraint } from './math/curveSampler.js';
 import { solveConstraint } from './math/constraintSolver.js';
@@ -29,41 +34,46 @@ import { createArrows } from './scene/vectorArrows.js';
 import { setupCamera } from './scene/camera.js';
 
 import { buildControlPanel } from './ui/controlPanel.js';
-import { findPreset } from './ui/presetSelector.js';
+import { findById } from './ui/presetSelector.js';
 
-/* ─── Styling (Nord) ──────────────────────────────────────────────── */
+/* ─── Styling (outdoor / earth palette) ───────────────────────────── */
 const style = document.createElement('style');
 style.textContent = `
   :root {
-    --nord0:#2E3440; --nord1:#3B4252; --nord3:#4C566A;
-    --nord4:#D8DEE9; --nord5:#E5E9F0; --nord6:#ECEFF4; --nord8:#88C0D0;
+    --earth-dark:#2b2016;   /* dark soil (panels)   */
+    --earth:#3c2e1e;        /* bark                 */
+    --stone:#7a6b57;        /* rock border          */
+    --cream:#f3ead8;        /* parchment text       */
+    --moss:#8bbf5a;         /* accent green         */
+    --sky:#9ec3dd;          /* fallback sky         */
   }
   *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
-  body { background:var(--nord0); color:var(--nord4);
+  body { background:var(--sky); color:var(--cream);
     font-family:'JetBrains Mono', monospace, sans-serif; overflow:hidden; }
   canvas { display:block; }
   #info { position:absolute; top:1rem; left:1rem; z-index:10;
-    display:flex; flex-direction:column; gap:0.25rem; }
-  #info strong { color:var(--nord8); font-size:0.95rem; }
-  #info #status { color:var(--nord5); font-size:0.8rem; opacity:0.85; }
+    display:flex; flex-direction:column; gap:0.25rem;
+    text-shadow:0 1px 3px rgba(0,0,0,0.55); }
+  #info strong { color:#fff; font-size:0.95rem; }
+  #info #status { color:#f3ead8; font-size:0.8rem; }
   #open-math { position:fixed; bottom:1.25rem; right:1.25rem; z-index:30;
-    border:1px solid var(--nord3); border-radius:999px; background:var(--nord1);
-    color:var(--nord6); width:3rem; height:3rem; font-size:1.3rem; cursor:pointer;
-    box-shadow:0 6px 18px rgba(0,0,0,0.35); }
+    border:1px solid var(--stone); border-radius:999px; background:var(--earth);
+    color:var(--cream); width:3rem; height:3rem; font-size:1.3rem; cursor:pointer;
+    box-shadow:0 6px 18px rgba(0,0,0,0.4); }
   .icon-button { line-height:1; }
   #math-modal[hidden] { display:none; }
   #math-modal { position:fixed; inset:0; display:grid; place-items:center;
-    background:rgba(46,52,64,0.78); z-index:50; }
+    background:rgba(30,22,14,0.72); z-index:50; }
   .modal-panel { width:min(760px, calc(100vw - 2rem)); max-height:calc(100vh - 2rem);
-    overflow:auto; background:var(--nord1); border:1px solid var(--nord3);
-    border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.35); padding:1.25rem; }
+    overflow:auto; background:var(--earth-dark); border:1px solid var(--stone);
+    border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.45); padding:1.25rem; }
   .modal-header { display:flex; justify-content:space-between; align-items:center;
     gap:1rem; margin-bottom:1rem; }
-  .modal-header h2 { font-size:1rem; color:var(--nord8); }
+  .modal-header h2 { font-size:1rem; color:var(--moss); }
   .modal-actions { display:flex; gap:0.5rem; align-items:center; }
-  .modal-toggle { border:1px solid var(--nord3); border-radius:999px;
-    background:var(--nord1); color:var(--nord6); padding:0.4rem 0.8rem; cursor:pointer; }
-  .modal-body { display:grid; gap:0.85rem; line-height:1.7; color:var(--nord5); }
+  .modal-toggle { border:1px solid var(--stone); border-radius:999px;
+    background:var(--earth); color:var(--cream); padding:0.4rem 0.8rem; cursor:pointer; }
+  .modal-body { display:grid; gap:0.85rem; line-height:1.7; color:var(--cream); }
   .modal-body pre[class*="language-"] { border-radius:8px; overflow-x:auto;
     font-size:0.82rem; margin:0; }
 `;
@@ -74,29 +84,49 @@ const canvas = document.getElementById('canvas');
 const statusEl = document.getElementById('status');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // pairs with HDR lighting
+renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2e3440);
+scene.background = new THREE.Color(0x9ec3dd); // fallback sky until the HDR loads
+scene.fog = new THREE.Fog(0xc8d8e4, 14, 34);   // mountain haze for depth
 
-scene.add(new THREE.AmbientLight(0x4c566a, 0.9));
-const keyLight = new THREE.DirectionalLight(0xeceff4, 1.6);
-keyLight.position.set(3, 6, 4);
-scene.add(keyLight);
+// A soft sun for surface relief; the HDR dome supplies the ambient fill.
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.4);
+sun.position.set(4, 7, 3);
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0xdfeaf2, 0.35));
 
-let cameraRig = setupCamera(renderer, PRESETS[0]);
+// Image-based "dome light": load the spring HDR, prefilter it into an
+// environment map for IBL, and show the raw equirect panorama as the sky.
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+new RGBELoader().load(hdrUrl, (hdr) => {
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = pmrem.fromEquirectangular(hdr).texture;
+  scene.background = hdr; // real outdoor sky as the backdrop
+  pmrem.dispose();
+});
+
+const defaultPreset = combinePreset(
+  findById(TERRAINS, DEFAULT_TERRAIN),
+  findById(ROUTES, DEFAULT_ROUTE),
+);
+let cameraRig = setupCamera(renderer, defaultPreset);
 
 /* ─── Shared UI state ─────────────────────────────────────────────── */
 const state = {
-  preset: PRESETS[0].id,
+  terrain: DEFAULT_TERRAIN,
+  route: DEFAULT_ROUTE,
   speed: 1,
   heightScale: 0.6,
-  cameraMode: 'Orbit',
   showHiker: true,
   showFlag: true,
   showGradF: true,
   showGradG: true,
   showContours: true,
   showPath: true,
+  transparentTerrain: false,
 };
 
 /* ─── World (rebuilt on preset / height change) ───────────────────── */
@@ -197,7 +227,8 @@ function loadPreset(preset) {
   anim.plant = 0;
   buildWorld();
 
-  cameraRig.frame(preset);
+  // Note: the camera is intentionally NOT re-framed here — changing terrain or
+  // route must never disturb the user's current orbit view.
   statusEl.textContent = `Loaded: ${preset.label}. Press Go.`;
 }
 
@@ -210,16 +241,30 @@ function applyVisibility() {
   const [aF, aG] = world.arrows.group.children;
   aF.visible = state.showGradF;
   aG.visible = state.showGradG;
+
+  // Semi-transparent terrain keeps gradient arrows visible where they dip into
+  // the surface. depthWrite off so the arrows are no longer occluded by it.
+  const mat = world.terrain.material;
+  mat.transparent = state.transparentTerrain;
+  mat.opacity = state.transparentTerrain ? 0.45 : 1;
+  mat.depthWrite = !state.transparentTerrain;
+  mat.needsUpdate = true;
+}
+
+/** Combine the currently-selected terrain + route into a runtime preset. */
+function currentPreset() {
+  return combinePreset(
+    findById(TERRAINS, state.terrain),
+    findById(ROUTES, state.route),
+  );
 }
 
 /* ─── Panel wiring ────────────────────────────────────────────────── */
 buildControlPanel(state, {
-  onPreset: (id) => loadPreset(findPreset(PRESETS, id)),
+  onTerrain: () => loadPreset(currentPreset()),
+  onRoute: () => loadPreset(currentPreset()),
   onHeightScale: () => { if (world) buildWorld(); },
   onVisibility: applyVisibility,
-  onCameraMode: (mode) => {
-    cameraRig.follow(mode === 'Follow' ? world.hiker.group.position : null);
-  },
   onGo: startWalk,
   onReset: resetWalk,
   onPause: () => { anim.paused = !anim.paused; },
@@ -375,14 +420,11 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   stepAnimation(dt);
   if (world) world.flag.wave(clock.elapsedTime);
-  if (state.cameraMode === 'Follow' && world) {
-    cameraRig.follow(world.hiker.group.position);
-  }
   cameraRig.update();
   renderer.render(scene, cameraRig.camera);
 }
 
 /* ─── Boot ────────────────────────────────────────────────────────── */
-loadPreset(PRESETS[0]);
+loadPreset(currentPreset());
 resize();
 animate();

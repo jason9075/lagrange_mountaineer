@@ -1,6 +1,8 @@
 /**
- * @file Perspective camera + OrbitControls, with an optional "follow the
- * hiker" mode that gently eases the orbit target toward the walker.
+ * @file Perspective camera + OrbitControls. Orbit is the only mode; the user
+ * drives the view by dragging. `frame()` positions the camera once at boot and
+ * is deliberately not called again on preset changes, so switching terrain or
+ * route never disturbs the viewpoint.
  */
 
 import * as THREE from 'three';
@@ -13,7 +15,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
  *   camera:THREE.PerspectiveCamera,
  *   controls:OrbitControls,
  *   frame:(preset:import('../presets.js').Preset)=>void,
- *   follow:(target:THREE.Vector3|null)=>void,
  *   update:()=>void
  * }}
  */
@@ -23,33 +24,20 @@ export function setupCamera(renderer, preset) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
 
-  /** @type {THREE.Vector3|null} */
-  let followTarget = null;
-  const desired = new THREE.Vector3();
-
   function frame(p) {
     const { xMin, xMax, yMin, yMax } = p.domain;
     const cx = (xMin + xMax) / 2;
     const cy = (yMin + yMax) / 2;
     const span = Math.max(xMax - xMin, yMax - yMin);
-    camera.position.set(cx + span * 0.9, span * 0.9, cy + span * 1.1);
+    camera.position.set(cx + span * 0.62, span * 0.6, cy + span * 0.78);
     controls.target.set(cx, 0, cy);
     controls.update();
   }
 
-  /** @param {THREE.Vector3|null} target */
-  function follow(target) {
-    followTarget = target;
-  }
-
   function update() {
-    if (followTarget) {
-      desired.copy(followTarget);
-      controls.target.lerp(desired, 0.05); // ease, don't snap
-    }
     controls.update();
   }
 
   frame(preset);
-  return { camera, controls, frame, follow, update };
+  return { camera, controls, frame, update };
 }

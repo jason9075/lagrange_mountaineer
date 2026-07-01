@@ -5,9 +5,9 @@
 
 import * as THREE from 'three';
 
-const RED = 0xbf616a;
-const BLUE = 0x81a1c1;
-const GOLD = 0xebcb8b;
+const RED = 0xd1495b; // ∇f
+const BLUE = 0x2e86ab; // ∇g
+const GOLD = 0xf4c430; // parallel → critical point
 
 /**
  * @returns {{

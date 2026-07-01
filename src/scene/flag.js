@@ -19,18 +19,19 @@ export function createFlag() {
   group.name = 'flag';
   group.scale.setScalar(0);
 
+  const POLE_H = 0.95; // taller pole so the flag stands well clear of the summit
   const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.012, 0.012, 0.5, 8),
-    new THREE.MeshStandardMaterial({ color: 0xeceff4, roughness: 0.4 }),
+    new THREE.CylinderGeometry(0.014, 0.014, POLE_H, 8),
+    new THREE.MeshStandardMaterial({ color: 0x8a6a3d, roughness: 0.8 }), // wooden pole
   );
-  pole.position.y = 0.25;
+  pole.position.y = POLE_H / 2;
 
-  const clothGeo = new THREE.PlaneGeometry(0.22, 0.14, 12, 6);
-  clothGeo.translate(0.11, 0.42, 0);
+  const clothGeo = new THREE.PlaneGeometry(0.26, 0.16, 12, 6);
+  clothGeo.translate(0.13, POLE_H - 0.12, 0);
   const cloth = new THREE.Mesh(
     clothGeo,
     new THREE.MeshStandardMaterial({
-      color: 0xa3be8c,
+      color: 0xe74c3c, // bright summit pennant
       side: THREE.DoubleSide,
       roughness: 0.7,
     }),

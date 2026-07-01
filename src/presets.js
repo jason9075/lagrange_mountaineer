@@ -1,88 +1,184 @@
 /**
- * @file Preset definitions for the Lagrange Mountaineer.
+ * @file Terrain (f) and route (g) definitions for the Lagrange Mountaineer.
  *
- * Each preset is pure data + analytic functions. Gradients are hand-written
- * closed-form expressions (not numeric differentiation) because this is a
- * teaching tool where the arrows must be exact, not merely generic.
+ * Terrain and route are kept in two independent lists so any height field can
+ * be paired with any constraint curve. `combinePreset()` fuses a chosen
+ * terrain + route into the runtime `Preset` shape the rest of the app expects.
  *
- * @typedef {Object} Preset
- * @property {string}  id        Stable identifier.
- * @property {string}  label     English UI label.
- * @property {(x:number,y:number)=>number}         f       Terrain height field.
- * @property {(x:number,y:number)=>[number,number]} grad_f Gradient of f.
- * @property {(x:number,y:number)=>number}         g       Constraint; the path is g=0.
- * @property {(x:number,y:number)=>[number,number]} grad_g Gradient of g.
+ * All gradients are hand-written closed-form expressions (not numeric
+ * differentiation): this is a teaching tool, so the arrows must be exact.
+ *
+ * @typedef {Object} Terrain
+ * @property {string} id
+ * @property {string} label
+ * @property {(x:number,y:number)=>number}          f
+ * @property {(x:number,y:number)=>[number,number]} grad_f
+ * @property {string} note
+ *
+ * @typedef {Object} Route
+ * @property {string} id
+ * @property {string} label
+ * @property {(x:number,y:number)=>number}          g       constraint; path is g=0
+ * @property {(x:number,y:number)=>[number,number]} grad_g
  * @property {{xMin:number,xMax:number,yMin:number,yMax:number}} domain
- * @property {[number,number]} startPoint  Hiker spawn (projected onto g=0).
- * @property {string}  note      Short English hint shown in the UI.
+ * @property {[number,number]} startPoint
+ * @property {string} note
+ *
+ * @typedef {Terrain & Route & {id:string,label:string}} Preset
  */
 
-/** @type {Preset[]} */
-export const PRESETS = [
+/** Isotropic Gaussian bump exp(-((x-a)²+(y-b)²)/2) — analytic and smooth. */
+const bump = (x, y, a, b) => Math.exp(-((x - a) ** 2 + (y - b) ** 2) / 2);
+
+/** @type {Terrain[]} */
+export const TERRAINS = [
   {
-    id: 'circle-linear',
-    label: 'x + y  on  x² + y² = 1',
+    id: 'twin-peaks',
+    label: 'Twin Peaks',
+    f: (x, y) => 2.2 * bump(x, y, 1.1, 1.1) + 1.7 * bump(x, y, -1.1, -1.1),
+    grad_f: (x, y) => {
+      const g1 = bump(x, y, 1.1, 1.1);
+      const g2 = bump(x, y, -1.1, -1.1);
+      return [
+        2.2 * g1 * -(x - 1.1) + 1.7 * g2 * -(x + 1.1),
+        2.2 * g1 * -(y - 1.1) + 1.7 * g2 * -(y + 1.1),
+      ];
+    },
+    note: 'Two Gaussian summits of different height.',
+  },
+  {
+    id: 'lone-peak',
+    label: 'Lone Peak',
+    f: (x, y) => 2.6 * bump(x, y, 0, 0),
+    grad_f: (x, y) => {
+      const g = 2.6 * bump(x, y, 0, 0);
+      return [-x * g, -y * g];
+    },
+    note: 'A single mountain rising from the plain.',
+  },
+  {
+    id: 'ridge',
+    label: 'Diagonal Ridge',
     f: (x, y) => x + y,
     grad_f: () => [1, 1],
+    note: 'A tilted slope; height grows along x + y.',
+  },
+  {
+    id: 'valley',
+    label: 'Round Valley',
+    f: (x, y) => x * x + y * y,
+    grad_f: (x, y) => [2 * x, 2 * y],
+    note: 'A bowl-shaped basin, lowest at the centre.',
+  },
+  {
+    id: 'crater',
+    label: 'Crater Dome',
+    f: (x, y) => -(x * x + y * y),
+    grad_f: (x, y) => [-2 * x, -2 * y],
+    note: 'An inverted bowl peaking at the centre.',
+  },
+  {
+    id: 'saddle',
+    label: 'Mountain Pass',
+    f: (x, y) => x * x - y * y,
+    grad_f: (x, y) => [2 * x, -2 * y],
+    note: 'A saddle / pass: up one way, down the other.',
+  },
+  {
+    id: 'monkey',
+    label: "Monkey's Bend",
+    f: (x, y) => x * x * y,
+    grad_f: (x, y) => [2 * x * y, x * x],
+    note: 'x²y — several critical points along a route.',
+  },
+  {
+    id: 'gorge',
+    label: 'Twisting Gorge',
+    f: (x, y) => x * y,
+    grad_f: (x, y) => [y, x],
+    note: 'A hyperbolic saddle field (x·y).',
+  },
+];
+
+/** @type {Route[]} */
+export const ROUTES = [
+  {
+    id: 'loop-small',
+    label: 'Small Loop · x² + y² = 1',
     g: (x, y) => x * x + y * y - 1,
     grad_g: (x, y) => [2 * x, 2 * y],
     domain: { xMin: -2, xMax: 2, yMin: -2, yMax: 2 },
     startPoint: [1, 0],
-    note: 'Classic entry problem. Analytic solution (±√2/2, ±√2/2).',
+    note: 'A tight circular trail of radius 1.',
   },
   {
-    id: 'monkey-circle',
-    label: 'x²y  on  x² + y² = 3',
-    f: (x, y) => x * x * y,
-    grad_f: (x, y) => [2 * x * y, x * x],
-    g: (x, y) => x * x + y * y - 3,
-    grad_g: (x, y) => [2 * x, 2 * y],
-    domain: { xMin: -2.5, xMax: 2.5, yMin: -2.5, yMax: 2.5 },
-    startPoint: [Math.sqrt(3), 0],
-    note: 'Several critical points: saddles vs. true extrema.',
-  },
-  {
-    id: 'linear-distance',
-    label: 'x² + y²  on  x + y = 1',
-    f: (x, y) => x * x + y * y,
-    grad_f: (x, y) => [2 * x, 2 * y],
-    g: (x, y) => x + y - 1,
-    grad_g: () => [1, 1],
-    domain: { xMin: -2, xMax: 2, yMin: -2, yMax: 2 },
-    startPoint: [1.5, -0.5],
-    note: 'Closest point on a line — the shortest-distance problem.',
-  },
-  {
-    id: 'ellipse-hyperbola',
-    label: 'xy  on  x²/8 + y²/2 = 1',
-    f: (x, y) => x * y,
-    grad_f: (x, y) => [y, x],
-    g: (x, y) => (x * x) / 8 + (y * y) / 2 - 1,
-    grad_g: (x, y) => [x / 4, y],
-    domain: { xMin: -3.5, xMax: 3.5, yMin: -2, yMax: 2 },
-    startPoint: [Math.sqrt(8), 0],
-    note: 'Non-circular constraint (ellipse).',
-  },
-  {
-    id: 'offset-circle',
-    label: '-(x² + y²)  on  (x-1)² + (y-1)² = 2',
-    f: (x, y) => -(x * x + y * y),
-    grad_f: (x, y) => [-2 * x, -2 * y],
-    g: (x, y) => (x - 1) * (x - 1) + (y - 1) * (y - 1) - 2,
-    grad_g: (x, y) => [2 * (x - 1), 2 * (y - 1)],
-    domain: { xMin: -2, xMax: 3.5, yMin: -2, yMax: 3.5 },
-    startPoint: [1 + Math.SQRT2, 1],
-    note: 'Off-centre circle — gradients around a translated origin.',
-  },
-  {
-    id: 'saddle-circle',
-    label: 'x² - y²  on  x² + y² = 4',
-    f: (x, y) => x * x - y * y,
-    grad_f: (x, y) => [2 * x, -2 * y],
+    id: 'loop-wide',
+    label: 'Wide Loop · x² + y² = 4',
     g: (x, y) => x * x + y * y - 4,
     grad_g: (x, y) => [2 * x, 2 * y],
     domain: { xMin: -3, xMax: 3, yMin: -3, yMax: 3 },
     startPoint: [2, 0],
-    note: 'Saddle terrain — how the constraint cuts through the saddle.',
+    note: 'A broad circular trail of radius 2.',
+  },
+  {
+    id: 'loop-mid',
+    label: 'Mid Loop · x² + y² = 3',
+    g: (x, y) => x * x + y * y - 3,
+    grad_g: (x, y) => [2 * x, 2 * y],
+    domain: { xMin: -2.5, xMax: 2.5, yMin: -2.5, yMax: 2.5 },
+    startPoint: [Math.sqrt(3), 0],
+    note: 'A circular trail of radius √3.',
+  },
+  {
+    id: 'ridgeline',
+    label: 'Straight Ridgeline · x + y = 1',
+    g: (x, y) => x + y - 1,
+    grad_g: () => [1, 1],
+    domain: { xMin: -2.5, xMax: 2.5, yMin: -2.5, yMax: 2.5 },
+    startPoint: [1.6, -0.6],
+    note: 'A straight traverse across the terrain.',
+  },
+  {
+    id: 'oval',
+    label: 'Oval Trail · x²/8 + y²/2 = 1',
+    g: (x, y) => (x * x) / 8 + (y * y) / 2 - 1,
+    grad_g: (x, y) => [x / 4, y],
+    domain: { xMin: -3.5, xMax: 3.5, yMin: -2.2, yMax: 2.2 },
+    startPoint: [Math.sqrt(8), 0],
+    note: 'An elliptical trail — a non-circular constraint.',
+  },
+  {
+    id: 'offset-loop',
+    label: 'Offset Loop · (x-1)² + (y-1)² = 2',
+    g: (x, y) => (x - 1) * (x - 1) + (y - 1) * (y - 1) - 2,
+    grad_g: (x, y) => [2 * (x - 1), 2 * (y - 1)],
+    domain: { xMin: -2, xMax: 3.5, yMin: -2, yMax: 3.5 },
+    startPoint: [1 + Math.SQRT2, 1],
+    note: 'A circular trail centred away from the origin.',
   },
 ];
+
+/** Sensible default pairing shown on first load. */
+export const DEFAULT_TERRAIN = 'twin-peaks';
+export const DEFAULT_ROUTE = 'loop-wide';
+
+/**
+ * Fuse a terrain and a route into the runtime preset used by the scene/solver.
+ * The route owns the domain and spawn point; the terrain owns f.
+ * @param {Terrain} terrain
+ * @param {Route} route
+ * @returns {Preset}
+ */
+export function combinePreset(terrain, route) {
+  return {
+    id: `${terrain.id}__${route.id}`,
+    label: `${terrain.label} on ${route.label}`,
+    f: terrain.f,
+    grad_f: terrain.grad_f,
+    g: route.g,
+    grad_g: route.grad_g,
+    domain: route.domain,
+    startPoint: route.startPoint,
+    note: `${terrain.note} · ${route.note}`,
+  };
+}

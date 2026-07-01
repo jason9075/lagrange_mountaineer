@@ -39,19 +39,24 @@ export function solveConstraint(preset, path, closed) {
     const score = parallelScore(preset.grad_f(x, y), preset.grad_g(x, y));
     candidates.push({ x, y, f: fs[i], score, index: i });
   }
-  candidates.sort((a, b) => a.score - b.score);
-
-  // All near-parallel candidates are valid Lagrange points; several presets
-  // have a whole set of them (max, min, saddles). For a compelling demo, pick
-  // the one whose height deviates most from the mean — i.e. the sharpest
-  // summit or basin — rather than an arbitrary first-in-array local extremum.
+  // A local extremum along an *open* curve may just be a domain-boundary
+  // artifact where ∇f is not parallel to ∇g. So first keep only genuinely
+  // parallel candidates (the real Lagrange points); among those, pick the
+  // sharpest summit/basin — the one whose height deviates most from the mean.
+  // If sampling is too coarse to yield any, fall back to the most-parallel one.
   const meanF = fs.reduce((s, v) => s + v, 0) / n;
-  const PARALLEL = 0.02;
+  const PARALLEL = 0.15;
   const parallelSet = candidates.filter((c) => c.score <= PARALLEL);
-  const pool = parallelSet.length ? parallelSet : candidates;
-  pool.sort((a, b) => Math.abs(b.f - meanF) - Math.abs(a.f - meanF));
 
-  const target = pool[0] ?? {
+  let target;
+  if (parallelSet.length) {
+    parallelSet.sort((a, b) => Math.abs(b.f - meanF) - Math.abs(a.f - meanF));
+    target = parallelSet[0];
+  } else {
+    candidates.sort((a, b) => a.score - b.score);
+    target = candidates[0];
+  }
+  target = target ?? {
     x: path[Math.floor(n / 2)][0],
     y: path[Math.floor(n / 2)][1],
     f: fs[Math.floor(n / 2)],

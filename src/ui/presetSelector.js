@@ -1,23 +1,23 @@
 /**
- * @file Helpers that adapt the PRESETS list to a lil-gui dropdown.
- * Kept separate from the panel so the preset data shape is the only thing
- * this module knows about.
+ * @file Adapts the TERRAINS / ROUTES lists to lil-gui dropdowns. Keeps the
+ * data-shape knowledge out of the panel and the scene.
  */
 
 /**
- * Build a `{ label: id }` map for lil-gui's dropdown options.
- * @param {import('../presets.js').Preset[]} presets
+ * Build a `{ label: id }` map for a lil-gui dropdown.
+ * @param {Array<{id:string,label:string}>} items
  * @returns {Record<string,string>}
  */
-export function presetOptions(presets) {
-  return Object.fromEntries(presets.map((p) => [p.label, p.id]));
+export function optionsOf(items) {
+  return Object.fromEntries(items.map((it) => [it.label, it.id]));
 }
 
 /**
- * @param {import('../presets.js').Preset[]} presets
+ * @template {{id:string}} T
+ * @param {T[]} items
  * @param {string} id
- * @returns {import('../presets.js').Preset|undefined}
+ * @returns {T|undefined}
  */
-export function findPreset(presets, id) {
-  return presets.find((p) => p.id === id);
+export function findById(items, id) {
+  return items.find((it) => it.id === id);
 }

@@ -96,9 +96,9 @@ export function createContours(preset, opts = {}) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   const material = new THREE.LineBasicMaterial({
-    color: 0xeceff4,
+    color: 0x3b2f22, // dark earthy brown, readable on grass/rock/snow
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.35,
   });
   const lines = new THREE.LineSegments(geometry, material);
   lines.name = 'contours';
