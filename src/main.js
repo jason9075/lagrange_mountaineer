@@ -511,15 +511,36 @@ function flagInfoFrom(object) {
   return null;
 }
 
+/** Set (or clear) the hover highlight on a single flag wrapper. */
+function setHoveredFlag(next) {
+  if (next === hoveredFlag) return;
+  if (hoveredFlag) hoveredFlag.fl.setHighlight(false);
+  if (next) next.fl.setHighlight(true);
+  hoveredFlag = next;
+}
+
 canvas.addEventListener('pointermove', (event) => {
-  if (!world || !state.showFlag || !world.flags.length) { tip.hidden = true; return; }
+  if (!world || !state.showFlag || !world.flags.length) {
+    tip.hidden = true;
+    setHoveredFlag(null);
+    canvas.style.cursor = '';
+    return;
+  }
   pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointer, cameraRig.camera);
 
   const hits = raycaster.intersectObjects(world.flagsGroup.children, true);
   const info = hits.length ? flagInfoFrom(hits[0].object) : null;
-  if (!info) { tip.hidden = true; return; }
+  if (!info) {
+    tip.hidden = true;
+    setHoveredFlag(null);
+    canvas.style.cursor = '';
+    return;
+  }
+
+  setHoveredFlag(world.flags.find((f) => f.info === info) ?? null);
+  canvas.style.cursor = 'pointer';
 
   const kindLabel = info.kind === 'min' ? 'Local Minimum' : 'Local Maximum';
   const kindClass = info.kind === 'min' ? 'tip-min' : 'tip-max';
