@@ -1,7 +1,10 @@
 {
   "name": "lagrange-mountaineer",
   "version": "0.1.0",
+  "description": "Interactive Three.js visualization of the method of Lagrange multipliers.",
   "type": "module",
+  "author": "Jason Kuan (jason9075)",
+  "license": "MIT",
   "scripts": {
     "dev": "node --require ./scripts/fix-noexec.cjs ./node_modules/vite/bin/vite.js --port 8080",
     "build": "node --require ./scripts/fix-noexec.cjs ./node_modules/vite/bin/vite.js build",
