@@ -264,8 +264,19 @@ function loadPreset(preset) {
 
   // Note: the camera is intentionally NOT re-framed here — changing terrain or
   // route must never disturb the user's current orbit view.
-  const nCrit = world.criticals.length;
-  statusEl.textContent = `Loaded: ${preset.label}. ${nCrit} extremum(s). Press Go.`;
+  if (solution.degenerate) {
+    statusEl.textContent = degenerateMessage();
+  } else {
+    const nCrit = world.criticals.length;
+    statusEl.textContent = `Loaded: ${preset.label}. ${nCrit} extremum(s). Press Go.`;
+  }
+}
+
+/** Explanation shown when f is constant along the route (no unique extremum). */
+function degenerateMessage() {
+  const c = world.solution.fConst.toFixed(2);
+  return `No unique extremum on this route: f is constant (f = ${c}) along g = 0. `
+    + 'Try a different terrain or route.';
 }
 
 /** Render the current terrain / route formulas (KaTeX) in the top-left panel. */
@@ -318,7 +329,11 @@ buildControlPanel(state, {
  * the start; on an open trail we visit them in path order.
  */
 function startWalk() {
-  if (!world || world.flags.length === 0) return;
+  if (!world) return;
+  if (world.solution.degenerate || world.flags.length === 0) {
+    statusEl.textContent = degenerateMessage();
+    return;
+  }
   const n = world.pathPoints.length;
   const cur = Math.round(anim.progress);
   const order = world.flags.map((_, i) => i);

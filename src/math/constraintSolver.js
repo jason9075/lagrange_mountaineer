@@ -24,6 +24,36 @@ export function solveConstraint(preset, path, closed) {
   const n = path.length;
   const fs = path.map(([x, y]) => preset.f(x, y));
 
+  // Degenerate case: f is (essentially) constant along the whole constraint,
+  // e.g. f = 0.3(x²+y²) on x²+y² = 4 ⇒ f ≡ 1.2. Then ∇f ∥ ∇g everywhere and
+  // every point is a critical point — there is no unique extremum, so we
+  // report it instead of forcing a flag.
+  let minF = Infinity;
+  let maxF = -Infinity;
+  let absMax = 1e-9;
+  for (const v of fs) {
+    if (v < minF) minF = v;
+    if (v > maxF) maxF = v;
+    if (Math.abs(v) > absMax) absMax = Math.abs(v);
+  }
+  if (maxF - minF <= 1e-4 * absMax + 1e-9) {
+    const mid = Math.floor(n / 2);
+    const [mx, my] = path[mid];
+    const gf = preset.grad_f(mx, my);
+    const gg = preset.grad_g(mx, my);
+    const gg2 = gg[0] * gg[0] + gg[1] * gg[1];
+    return {
+      degenerate: true,
+      fConst: fs.reduce((s, v) => s + v, 0) / n,
+      lambda: gg2 < 1e-9 ? 0 : (gf[0] * gg[0] + gf[1] * gg[1]) / gg2,
+      criticals: [],
+      targetIndex: mid,
+      targetFrac: mid / (n - 1),
+      target: null,
+      candidates: [],
+    };
+  }
+
   const isExtremum = (i) => {
     if (!closed && (i === 0 || i === n - 1)) return false;
     const a = fs[(i - 1 + n) % n];
@@ -112,6 +142,7 @@ export function solveConstraint(preset, path, closed) {
     (Math.abs(b.f - meanF) > Math.abs(a.f - meanF) ? b : a));
 
   return {
+    degenerate: false,
     criticals,
     targetIndex: target.index,
     targetFrac: target.index / (n - 1),
