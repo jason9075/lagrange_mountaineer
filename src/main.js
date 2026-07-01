@@ -12,9 +12,6 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import katex from 'katex';
 import renderMathInElement from 'katex/dist/contrib/auto-render';
 import 'katex/dist/katex.min.css';
-import Prism from 'prismjs';
-import 'prismjs/components/prism-javascript.js';
-import 'prism-themes/themes/prism-duotone-earth.css';
 
 import hdrUrl from '../assets/horn-koppe_spring_1k.hdr?url';
 
@@ -89,7 +86,9 @@ style.textContent = `
   .modal-actions { display:flex; gap:0.5rem; align-items:center; }
   .modal-toggle { border:1px solid var(--stone); border-radius:999px;
     background:var(--earth); color:var(--cream); padding:0.4rem 0.8rem; cursor:pointer; }
-  .modal-body { display:grid; gap:0.85rem; line-height:1.7; color:var(--cream); }
+  .modal-body { display:grid; gap:0.7rem; line-height:1.7; color:var(--cream); }
+  .modal-body h3 { color:var(--moss); font-size:0.92rem; margin-top:0.4rem; }
+  .modal-body p { margin:0; }
   .modal-body pre[class*="language-"] { border-radius:8px; overflow-x:auto;
     font-size:0.82rem; margin:0; }
 `;
@@ -438,36 +437,109 @@ let modalLanguage = 'en';
 
 const modalCopy = {
   en: `
-    <p>We want to <em>maximise or minimise</em> a height field $f(x,y)$ while staying
-    on the trail $g(x,y)=0$. The trail is the constraint; we cannot leave it.</p>
-    <p>At a constrained extremum, the level curve of $f$ is <strong>tangent</strong> to the
-    constraint curve. Tangency means their normals line up, so the gradients are parallel:</p>
-    <p>$$ \\nabla f = \\lambda\\, \\nabla g $$</p>
-    <p>The scalar $\\lambda$ is the <em>Lagrange multiplier</em>. Two 2D vectors are parallel
-    exactly when their cross product vanishes, which is the number the app watches:</p>
-    <p>$$ \\text{score} = \\frac{\\lvert \\nabla f \\times \\nabla g \\rvert}{\\lVert \\nabla f \\rVert\\,\\lVert \\nabla g \\rVert} \\to 0 $$</p>
-    <pre><code class="language-js">// parallel when the normalised 2D cross product ≈ 0
-const cross = gradF[0] * gradG[1] - gradF[1] * gradG[0];
-const score = Math.abs(cross) / (norm(gradF) * norm(gradG));
-const isCritical = score < 0.05; // ∇f ∥ ∇g → plant the flag</code></pre>
-    <p>The hiker walks the trail; where the red ($\\nabla f$) and blue ($\\nabla g$) arrows
-    become parallel (turning gold) is the answer the multiplier method predicts.</p>
+    <h3>Core idea: from the total derivative to Lagrange multipliers</h3>
+    <p>Lagrange Mountaineer solves a constrained optimisation problem on the 2-D
+    Euclidean plane $\\mathbb{R}^2$. In the default scene the twin-peak terrain is
+    the objective $f:\\mathbb{R}^2 \\to \\mathbb{R}$:</p>
+    <p>$$ f(x,y) = 2.2\\,e^{-\\frac{r_1^2}{2}} + 1.7\\,e^{-\\frac{r_2^2}{2}} $$</p>
+    <p>The circular trail that constrains the hiker is a smooth curve
+    (geometrically a 1-D submanifold) defined implicitly by
+    $g:\\mathbb{R}^2 \\to \\mathbb{R}$:</p>
+    <p>$$ g(x,y) = x^2 + y^2 - 4 = 0 $$</p>
+    <p>The goal is to find the local extrema of $f$ on the constraint set
+    $S = \\{(x,y) \\in \\mathbb{R}^2 \\mid g(x,y) = 0\\}$.</p>
+
+    <h3>1 · Geometric intuition and the tangent space</h3>
+    <p>Let the hiker move along a parametrised curve
+    $\\mathbf{r}(t) = (x(t), y(t))$ with $\\mathbf{r}(t) \\in S$, so at every instant
+    $g(x(t), y(t)) = 0$. Differentiating in $t$ with the chain rule, the total
+    derivative of the constraint along the motion must vanish:</p>
+    <p>$$ \\frac{dg}{dt} = \\frac{\\partial g}{\\partial x}\\frac{dx}{dt} + \\frac{\\partial g}{\\partial y}\\frac{dy}{dt} = 0 $$</p>
+    <p>As a dot product: $ \\nabla g \\cdot \\mathbf{r}'(t) = 0 $.</p>
+    <p>💡 The velocity $\\mathbf{r}'(t)$ always lies in the <em>tangent space</em> of
+    the trail, and the vanishing dot product shows that $\\nabla g$ — the
+    <strong>blue arrow</strong> — is always orthogonal to that tangent space.</p>
+
+    <h3>2 · First-order necessary condition</h3>
+    <p>If the hiker reaches an extremum at $\\mathbf{r}(t_0) = (x_0, y_0)$ (where a
+    red or blue flag is planted), the directional derivative of the height along
+    the trail must be zero:</p>
+    <p>$$ \\left.\\frac{df}{dt}\\right|_{t=t_0} = \\nabla f(x_0,y_0) \\cdot \\mathbf{r}'(t_0) = 0 $$</p>
+    <p>Two geometric facts now hold at that point:</p>
+    <p>• $\\mathbf{r}'(t_0) \\perp \\nabla g$ &nbsp;(from the constraint — perpendicular to the <strong>blue arrow</strong>)<br>
+    • $\\mathbf{r}'(t_0) \\perp \\nabla f$ &nbsp;(from the extremum — perpendicular to the <strong>red arrow</strong>)</p>
+    <p>In 2-D, a single non-zero vector perpendicular to both $\\nabla f$ and
+    $\\nabla g$ forces them to be <em>collinear</em>. Hence there is a scalar
+    $\\lambda \\in \\mathbb{R}$ with</p>
+    <p>$$ \\nabla f(x_0,y_0) = \\lambda\\, \\nabla g(x_0,y_0) $$</p>
+    <p>This is the moment the <strong>red arrow</strong> ($\\nabla f$) and the
+    <strong>blue arrow</strong> ($\\nabla g$) become perfectly parallel — the app
+    paints them <strong>gold</strong> to mark it.</p>
+
+    <h3>3 · The Lagrangian function</h3>
+    <p>To turn this geometric root-finding into a standard algorithm, define the
+    Lagrangian $L:\\mathbb{R}^3 \\to \\mathbb{R}$, folding the constraint in as a
+    penalty term:</p>
+    <p>$$ L(x, y, \\lambda) = f(x, y) - \\lambda \\cdot g(x, y) $$</p>
+    <p>Finding the constrained extrema is then equivalent to finding the
+    stationary points of $L$, i.e. $\\nabla L = \\mathbf{0}$:</p>
+    <p>$$ \\begin{cases} \\frac{\\partial L}{\\partial x} = \\frac{\\partial f}{\\partial x} - \\lambda \\frac{\\partial g}{\\partial x} = 0 \\\\ \\frac{\\partial L}{\\partial y} = \\frac{\\partial f}{\\partial y} - \\lambda \\frac{\\partial g}{\\partial y} = 0 \\\\ \\frac{\\partial L}{\\partial \\lambda} = -g(x, y) = 0 \\end{cases} $$</p>
+    <p>The first two equations fix the parallelism of the gradient vectors (the
+    <strong>red</strong> and <strong>blue</strong> arrows); the third forces the
+    solution onto the radius-2 trail $x^2 + y^2 = 4$. When you press
+    <strong>Go</strong>, the flag-planting routine is, in essence, scanning this
+    critical manifold for the real solutions of $\\nabla L = \\mathbf{0}$.</p>
   `,
   zhTW: `
-    <p>我們想在登山步道 $g(x,y)=0$ 上，尋找地形高度 $f(x,y)$ 的<em>極大或極小值</em>。
-    這條步道就是限制條件，小人不能離開它。</p>
-    <p>在受限極值點上，$f$ 的等高線會與限制曲線<strong>相切</strong>。
-    相切代表兩者的法向量方向一致，也就是梯度互相平行：</p>
-    <p>$$ \\nabla f = \\lambda\\, \\nabla g $$</p>
-    <p>純量 $\\lambda$ 就是<em>拉格朗日乘數</em>。兩個 2D 向量平行的充要條件是叉積為零，
-    這正是本程式即時監看的數值：</p>
-    <p>$$ \\text{score} = \\frac{\\lvert \\nabla f \\times \\nabla g \\rvert}{\\lVert \\nabla f \\rVert\\,\\lVert \\nabla g \\rVert} \\to 0 $$</p>
-    <pre><code class="language-js">// 正規化後的 2D 叉積 ≈ 0 時代表平行
-const cross = gradF[0] * gradG[1] - gradF[1] * gradG[0];
-const score = Math.abs(cross) / (norm(gradF) * norm(gradG));
-const isCritical = score < 0.05; // ∇f ∥ ∇g → 插旗</code></pre>
-    <p>小人沿著步道前進，當紅色（$\\nabla f$）與藍色（$\\nabla g$）箭頭轉為平行（變成金色）時，
-    那裡就是乘數法所預測的答案。</p>
+    <h3>核心數學原理：從全微分到拉格朗日乘數</h3>
+    <p>在 Lagrange Mountaineer 模擬中，我們探討的是二維歐幾里得空間 $\\mathbb{R}^2$
+    上的最佳化問題。</p>
+
+    <h3>1. 問題的數學形式化</h3>
+    <p>我們定義地圖上的雙峰地形為目標函數 $f:\\mathbb{R}^2 \\to \\mathbb{R}$：</p>
+    <p>$$ f(x,y) = 2.2\\,e^{-\\frac{r_1^2}{2}} + 1.7\\,e^{-\\frac{r_2^2}{2}} $$</p>
+    <p>而限制登山客移動的圓形步道，則是一個隱函數定義的平滑曲線（在幾何上是一個
+    1-維子流形 Submanifold）$g:\\mathbb{R}^2 \\to \\mathbb{R}$：</p>
+    <p>$$ g(x,y) = x^2 + y^2 - 4 = 0 $$</p>
+    <p>我們的目標是在約束集合 $S = \\{(x,y) \\in \\mathbb{R}^2 \\mid g(x,y) = 0\\}$ 上，
+    尋找 $f(x,y)$ 的局域極值（Local Extrema）。</p>
+
+    <h3>2. 幾何直覺與切向量空間</h3>
+    <p>假設登山客在步道上沿著參數化曲線 $\\mathbf{r}(t) = (x(t), y(t))$ 移動，其中
+    $\\mathbf{r}(t) \\in S$。這意味著在任意時間 $t$，其位置都必須滿足約束方程
+    $g(x(t), y(t)) = 0$。根據連鎖律對時間 $t$ 微分，約束函數沿移動方向的全微分必須為零：</p>
+    <p>$$ \\frac{dg}{dt} = \\frac{\\partial g}{\\partial x}\\frac{dx}{dt} + \\frac{\\partial g}{\\partial y}\\frac{dy}{dt} = 0 $$</p>
+    <p>寫成內積形式：$ \\nabla g \\cdot \\mathbf{r}'(t) = 0 $。</p>
+    <p>💡 這代表登山客的速度向量 $\\mathbf{r}'(t)$ 永遠位於約束曲線的切空間（Tangent
+    Space）中；而內積為零，說明約束函數的梯度 $\\nabla g$ 永遠正交於該切空間——
+    這就是你在畫面上看到的<strong>藍色箭頭</strong>。</p>
+
+    <h3>3. 極值發生的必要條件</h3>
+    <p>若登山客在某點 $\\mathbf{r}(t_0) = (x_0, y_0)$ 達到極值（即畫面中插上紅旗或藍旗
+    的位置），則地形高度對時間的變化率（方向導數）必須為零：</p>
+    <p>$$ \\left.\\frac{df}{dt}\\right|_{t=t_0} = \\nabla f(x_0,y_0) \\cdot \\mathbf{r}'(t_0) = 0 $$</p>
+    <p>此時我們手上有兩個幾何事實：</p>
+    <p>• $\\mathbf{r}'(t_0) \\perp \\nabla g$ &nbsp;（由約束條件決定，即垂直於<strong>藍色箭頭</strong>）<br>
+    • $\\mathbf{r}'(t_0) \\perp \\nabla f$ &nbsp;（由極值條件決定，即垂直於<strong>紅色箭頭</strong>）</p>
+    <p>在二維空間中，若一個非零向量 $\\mathbf{r}'(t_0)$ 同時垂直於 $\\nabla f$ 與
+    $\\nabla g$，這迫使兩者必須共線（Collinear）。也就是說，存在一個實數
+    $\\lambda \\in \\mathbb{R}$，使得：</p>
+    <p>$$ \\nabla f(x_0,y_0) = \\lambda\\, \\nabla g(x_0,y_0) $$</p>
+    <p>這就是代表地形梯度的<strong>紅色箭頭</strong>（$\\nabla f$）與代表步道法向量的
+    <strong>藍色箭頭</strong>（$\\nabla g$）在極值點完美平行的數學實證——此時兩支箭頭
+    會一起轉為<strong>金色</strong>。</p>
+
+    <h3>4. 構建拉格朗日函數</h3>
+    <p>為了將這個幾何約束尋根問題轉化為標準的求根演算法，我們定義拉格朗日函數
+    $L:\\mathbb{R}^3 \\to \\mathbb{R}$，將約束條件以懲罰項的形式引入：</p>
+    <p>$$ L(x, y, \\lambda) = f(x, y) - \\lambda \\cdot g(x, y) $$</p>
+    <p>此時，尋找受約束極值點的問題，完美等價於尋找 $L$ 的駐點（Stationary Points），
+    即令全梯度為零 $\\nabla L = \\mathbf{0}$：</p>
+    <p>$$ \\begin{cases} \\frac{\\partial L}{\\partial x} = \\frac{\\partial f}{\\partial x} - \\lambda \\frac{\\partial g}{\\partial x} = 0 \\\\ \\frac{\\partial L}{\\partial y} = \\frac{\\partial f}{\\partial y} - \\lambda \\frac{\\partial g}{\\partial y} = 0 \\\\ \\frac{\\partial L}{\\partial \\lambda} = -g(x, y) = 0 \\end{cases} $$</p>
+    <p>前兩個方程確定了梯度向量（<strong>紅色</strong>與<strong>藍色</strong>箭頭）的平行度，
+    第三個方程則強迫解收斂在半徑為 2 的圓形步道 $x^2 + y^2 = 4$ 上。當你按下
+    <strong>Go</strong> 時，插旗演算法本質上就是在這個臨界流形上掃描
+    $\\nabla L = \\mathbf{0}$ 的實數解。</p>
   `,
 };
 
@@ -479,7 +551,6 @@ function renderModal() {
       { left: '$', right: '$', display: false },
     ],
   });
-  Prism.highlightAllUnder(mathContent);
 }
 
 openMathBtn.addEventListener('click', () => { renderModal(); mathModal.hidden = false; });

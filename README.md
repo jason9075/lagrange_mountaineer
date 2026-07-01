@@ -36,8 +36,7 @@ rendering.
 - [Three.js](https://threejs.org/) — rendering (terrain height-field, ribbon
   trail, gradient arrows, HDR environment)
 - [lil-gui](https://lil-gui.georgealways.com/) — control panel
-- [KaTeX](https://katex.org/) — formula rendering
-- [Prism.js](https://prismjs.com/) — code highlighting in the modal
+- [KaTeX](https://katex.org/) — formula rendering (on-screen equations + math modal)
 - [Vite](https://vitejs.dev/) — dev server & bundler
 - [Nix flake](https://nixos.wiki/wiki/Flakes) + [just](https://github.com/casey/just)
   — reproducible dev environment and task automation

@@ -13,8 +13,6 @@
   "dependencies": {
     "katex": "^0.16.9",
     "lil-gui": "^0.19.2",
-    "prism-themes": "^1.9.0",
-    "prismjs": "^1.29.0",
     "three": "^0.163.0"
   },
   "devDependencies": {
