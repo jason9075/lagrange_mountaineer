@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import katex from 'katex';
 import renderMathInElement from 'katex/dist/contrib/auto-render';
 import 'katex/dist/katex.min.css';
 import Prism from 'prismjs';
@@ -56,6 +57,21 @@ style.textContent = `
     text-shadow:0 1px 3px rgba(0,0,0,0.55); }
   #info strong { color:#fff; font-size:0.95rem; }
   #info #status { color:#f3ead8; font-size:0.8rem; }
+  #formula { display:flex; flex-direction:column; gap:0.15rem; margin:0.15rem 0; }
+  .formula-row { display:flex; align-items:center; gap:0.5rem;
+    background:rgba(43,32,22,0.55); border:1px solid rgba(122,107,87,0.6);
+    border-radius:8px; padding:0.2rem 0.55rem; width:max-content; }
+  .formula-key { color:#8bbf5a; font-size:0.7rem; text-transform:uppercase;
+    letter-spacing:0.04em; min-width:3.6rem; }
+  #formula-f, #formula-g { color:#fff; font-size:0.9rem; }
+  #flag-tip { position:fixed; z-index:40; pointer-events:none; max-width:15rem;
+    background:var(--earth-dark); border:1px solid var(--stone); border-radius:10px;
+    padding:0.5rem 0.7rem; font-size:0.75rem; line-height:1.5; color:var(--cream);
+    box-shadow:0 8px 20px rgba(0,0,0,0.45); }
+  #flag-tip[hidden] { display:none; }
+  #flag-tip .tip-title { display:block; font-weight:bold; margin-bottom:0.2rem; }
+  #flag-tip .tip-max { color:#e74c3c; }
+  #flag-tip .tip-min { color:#5aa9d6; }
   #open-math { position:fixed; bottom:1.25rem; right:1.25rem; z-index:30;
     border:1px solid var(--stone); border-radius:999px; background:var(--earth);
     color:var(--cream); width:3rem; height:3rem; font-size:1.3rem; cursor:pointer;
@@ -82,6 +98,8 @@ document.head.appendChild(style);
 /* ─── Renderer / scene ────────────────────────────────────────────── */
 const canvas = document.getElementById('canvas');
 const statusEl = document.getElementById('status');
+const formulaFEl = document.getElementById('formula-f');
+const formulaGEl = document.getElementById('formula-g');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; // pairs with HDR lighting
@@ -115,10 +133,11 @@ const defaultPreset = combinePreset(
 let cameraRig = setupCamera(renderer, defaultPreset);
 
 /* ─── Shared UI state ─────────────────────────────────────────────── */
+const WALK_SPEED = 1; // fixed traversal speed (not user-adjustable)
+
 const state = {
   terrain: DEFAULT_TERRAIN,
   route: DEFAULT_ROUTE,
-  speed: 1,
   heightScale: 0.6,
   showHiker: true,
   showFlag: true,
@@ -136,12 +155,16 @@ scene.add(worldGroup);
 /** @type {{
  *   preset:import('./presets.js').Preset, pathPoints:Array<[number,number]>,
  *   closed:boolean, solution:ReturnType<typeof solveConstraint>,
- *   worldPoints:THREE.Vector3[], startFrac:number,
+ *   criticals:Array<Object>, worldPoints:THREE.Vector3[], startFrac:number,
  *   terrain:THREE.Object3D, contours:THREE.Object3D, path:THREE.Object3D,
- *   hiker:ReturnType<typeof createHiker>, flag:ReturnType<typeof createFlag>,
- *   arrows:ReturnType<typeof createArrows>
+ *   hiker:ReturnType<typeof createHiker>,
+ *   flags:Array<{fl:ReturnType<typeof createFlag>, info:Object, plant:number, triggered:boolean}>,
+ *   flagsGroup:THREE.Group, arrows:ReturnType<typeof createArrows>
  * }|null} */
 let world = null;
+
+/** The flag wrapper currently under the pointer (for hover highlight). */
+let hoveredFlag = null;
 
 /* ─── Animation state ─────────────────────────────────────────────── */
 const anim = {
@@ -149,7 +172,8 @@ const anim = {
   walking: false,
   paused: false,
   direction: 1,
-  plant: 0,        // flag plant progress [0,1]
+  queue: [],       // flag indices to visit, in walking order
+  queuePos: 0,
 };
 
 const clock = new THREE.Clock();
@@ -192,18 +216,25 @@ function buildWorld() {
   world.worldPoints = path.worldPoints;
 
   world.hiker = createHiker();
-  world.flag = createFlag();
   world.arrows = createArrows();
 
-  const [tx, ty] = world.pathPoints[world.solution.targetIndex];
-  world.flag.setAt(surfacePoint(p, tx, ty, hs, 0.0));
+  // One flag per critical point: red at a high point, blue at a low point.
+  world.flagsGroup = new THREE.Group();
+  world.flags = world.criticals.map((c) => {
+    const fl = createFlag();
+    fl.setKind(c.kind);
+    fl.setAt(surfacePoint(p, c.x, c.y, hs, 0.0));
+    fl.group.userData.info = c;
+    world.flagsGroup.add(fl.group);
+    return { fl, info: c, plant: 0, triggered: false };
+  });
 
   worldGroup.add(
     world.terrain,
     world.contours,
     world.path,
     world.hiker.group,
-    world.flag.group,
+    world.flagsGroup,
     world.arrows.group,
   );
   applyVisibility();
@@ -217,25 +248,36 @@ function loadPreset(preset) {
 
   world = {
     preset, pathPoints: points, closed, solution,
+    criticals: solution.criticals,
     worldPoints: [], startFrac: nearestIndex(points, sx, sy),
     terrain: null, contours: null, path: null,
-    hiker: null, flag: null, arrows: null,
+    hiker: null, flags: [], flagsGroup: null, arrows: null,
   };
 
   anim.progress = world.startFrac;
   anim.walking = false;
-  anim.plant = 0;
+  anim.queue = [];
+  anim.queuePos = 0;
+  hoveredFlag = null; // flags are rebuilt; drop any stale hover reference
   buildWorld();
+  updateFormula();
 
   // Note: the camera is intentionally NOT re-framed here — changing terrain or
   // route must never disturb the user's current orbit view.
-  statusEl.textContent = `Loaded: ${preset.label}. Press Go.`;
+  const nCrit = world.criticals.length;
+  statusEl.textContent = `Loaded: ${preset.label}. ${nCrit} extremum(s). Press Go.`;
+}
+
+/** Render the current terrain / route formulas (KaTeX) in the top-left panel. */
+function updateFormula() {
+  katex.render(world.preset.tex, formulaFEl, { throwOnError: false });
+  katex.render(world.preset.gtex, formulaGEl, { throwOnError: false });
 }
 
 function applyVisibility() {
   if (!world) return;
   world.hiker.group.visible = state.showHiker;
-  world.flag.group.visible = state.showFlag;
+  world.flagsGroup.visible = state.showFlag;
   world.contours.visible = state.showContours;
   world.path.visible = state.showPath;
   const [aF, aG] = world.arrows.group.children;
@@ -270,30 +312,37 @@ buildControlPanel(state, {
   onPause: () => { anim.paused = !anim.paused; },
 });
 
-/** Begin walking toward the solved extremum, choosing the shorter arc. */
+/**
+ * Begin the tour: order the flags into a visit queue, then walk and plant each
+ * in turn. On a closed loop we go forward (wrapping) in ascending distance from
+ * the start; on an open trail we visit them in path order.
+ */
 function startWalk() {
-  if (!world) return;
+  if (!world || world.flags.length === 0) return;
   const n = world.pathPoints.length;
   const cur = Math.round(anim.progress);
-  const target = world.solution.targetIndex;
+  const order = world.flags.map((_, i) => i);
 
   if (world.closed) {
-    const fwd = (target - cur + n) % n;
-    anim.direction = fwd <= n - fwd ? 1 : -1;
+    const fwd = (idx) => (idx - cur + n) % n;
+    order.sort((a, b) => fwd(world.flags[a].info.index) - fwd(world.flags[b].info.index));
   } else {
-    anim.direction = target >= cur ? 1 : -1;
+    order.sort((a, b) => world.flags[a].info.index - world.flags[b].info.index);
   }
+
+  anim.queue = order;
+  anim.queuePos = 0;
   anim.walking = true;
-  anim.plant = 0;
-  statusEl.textContent = 'Climbing… watch ∇f and ∇g turn parallel.';
+  statusEl.textContent = 'Climbing… planting a flag at each Lagrange point.';
 }
 
 function resetWalk() {
   if (!world) return;
   anim.progress = world.startFrac;
   anim.walking = false;
-  anim.plant = 0;
-  world.flag.setProgress(0);
+  anim.queue = [];
+  anim.queuePos = 0;
+  world.flags.forEach((f) => { f.plant = 0; f.triggered = false; f.fl.setProgress(0); });
   statusEl.textContent = 'Reset to start. Press Go.';
 }
 
@@ -305,22 +354,41 @@ const tmpMath = [0, 0];
 function stepAnimation(dt) {
   if (!world) return;
   const n = world.pathPoints.length;
-  const target = world.solution.targetIndex;
 
-  if (anim.walking && !anim.paused) {
-    const velocity = state.speed * n * 0.14; // indices per second
-    const remaining = anim.direction > 0
-      ? (target - anim.progress + n) % n
-      : (anim.progress - target + n) % n;
+  // Walk toward the next queued flag; plant it on arrival, then move to the
+  // one after it, until every critical point has a flag.
+  if (anim.walking && !anim.paused && anim.queuePos < anim.queue.length) {
+    const fi = anim.queue[anim.queuePos];
+    const target = world.flags[fi].info.index;
+    const velocity = WALK_SPEED * n * 0.14; // indices per second
+
+    let dir;
+    let remaining;
+    if (world.closed) {
+      dir = 1;
+      remaining = (target - anim.progress + n) % n;
+    } else {
+      dir = target >= anim.progress ? 1 : -1;
+      remaining = Math.abs(target - anim.progress);
+    }
+    anim.direction = dir;
+
     const move = Math.min(velocity * dt, remaining);
-    anim.progress += anim.direction * move;
-    if (!world.closed) anim.progress = Math.max(0, Math.min(n - 1, anim.progress));
-    else anim.progress = (anim.progress % n + n) % n;
+    anim.progress += dir * move;
+    if (world.closed) anim.progress = (anim.progress % n + n) % n;
+    else anim.progress = Math.max(0, Math.min(n - 1, anim.progress));
 
     if (remaining - move <= 1e-3) {
-      anim.progress = target;
-      anim.walking = false;
-      statusEl.textContent = 'Summit reached — ∇f ∥ ∇g. A Lagrange critical point!';
+      anim.progress = world.closed ? ((target % n) + n) % n : target;
+      world.flags[fi].triggered = true;
+      anim.queuePos += 1;
+      if (anim.queuePos >= anim.queue.length) {
+        anim.walking = false;
+        const maxN = world.flags.filter((f) => f.info.kind === 'max').length;
+        const minN = world.flags.length - maxN;
+        statusEl.textContent =
+          `Planted ${world.flags.length} flag(s): ${maxN} maxima (red), ${minN} minima (blue).`;
+      }
     }
   }
 
@@ -337,11 +405,12 @@ function stepAnimation(dt) {
   const parallel = parallelScore(gradF, gradG) < 0.05;
   world.arrows.update(hikerPos, gradF, gradG, parallel);
 
-  // Plant the flag once we arrive.
-  if (!anim.walking && Math.abs(anim.progress - target) < 1e-6) {
-    anim.plant = Math.min(1, anim.plant + dt * 1.6);
+  // Advance the plant animation + cloth wave of every triggered flag.
+  for (const f of world.flags) {
+    if (f.triggered && f.plant < 1) f.plant = Math.min(1, f.plant + dt * 1.6);
+    f.fl.setProgress(f.plant);
+    f.fl.wave(clock.elapsedTime);
   }
-  world.flag.setProgress(anim.plant);
 }
 
 /* ─── Modal (only place Traditional Chinese is allowed) ───────────── */
@@ -419,10 +488,51 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   stepAnimation(dt);
-  if (world) world.flag.wave(clock.elapsedTime);
   cameraRig.update();
   renderer.render(scene, cameraRig.camera);
 }
+
+/* ─── Flag hover tooltip ──────────────────────────────────────────── */
+const tip = document.createElement('div');
+tip.id = 'flag-tip';
+tip.hidden = true;
+document.body.appendChild(tip);
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+/** Walk up the object graph to the flag group carrying the critical-point info. */
+function flagInfoFrom(object) {
+  let o = object;
+  while (o) {
+    if (o.userData && o.userData.info) return o.userData.info;
+    o = o.parent;
+  }
+  return null;
+}
+
+canvas.addEventListener('pointermove', (event) => {
+  if (!world || !state.showFlag || !world.flags.length) { tip.hidden = true; return; }
+  pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, cameraRig.camera);
+
+  const hits = raycaster.intersectObjects(world.flagsGroup.children, true);
+  const info = hits.length ? flagInfoFrom(hits[0].object) : null;
+  if (!info) { tip.hidden = true; return; }
+
+  const kindLabel = info.kind === 'min' ? 'Local Minimum' : 'Local Maximum';
+  const kindClass = info.kind === 'min' ? 'tip-min' : 'tip-max';
+  tip.innerHTML =
+    `<span class="tip-title ${kindClass}">${kindLabel} (${info.kind === 'min' ? 'low' : 'high'} point)</span>` +
+    `Point: (${info.x.toFixed(3)}, ${info.y.toFixed(3)})<br>` +
+    `f = ${info.f.toFixed(3)}<br>` +
+    `λ (multiplier) = ${info.lambda.toFixed(3)}<br>` +
+    `∥ score = ${info.score.toExponential(1)} &nbsp;(∇f ∥ ∇g)`;
+  tip.style.left = `${event.clientX + 14}px`;
+  tip.style.top = `${event.clientY + 14}px`;
+  tip.hidden = false;
+});
 
 /* ─── Boot ────────────────────────────────────────────────────────── */
 loadPreset(currentPreset());

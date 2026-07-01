@@ -11,6 +11,7 @@
  * @typedef {Object} Terrain
  * @property {string} id
  * @property {string} label
+ * @property {string} tex     KaTeX source for f(x,y), shown on screen
  * @property {(x:number,y:number)=>number}          f
  * @property {(x:number,y:number)=>[number,number]} grad_f
  * @property {string} note
@@ -18,6 +19,7 @@
  * @typedef {Object} Route
  * @property {string} id
  * @property {string} label
+ * @property {string} tex     KaTeX source for the constraint g(x,y)=0
  * @property {(x:number,y:number)=>number}          g       constraint; path is g=0
  * @property {(x:number,y:number)=>[number,number]} grad_g
  * @property {{xMin:number,xMax:number,yMin:number,yMax:number}} domain
@@ -35,6 +37,7 @@ export const TERRAINS = [
   {
     id: 'twin-peaks',
     label: 'Twin Peaks',
+    tex: 'f = 2.2\\,e^{-r_1^2/2} + 1.7\\,e^{-r_2^2/2}',
     f: (x, y) => 2.2 * bump(x, y, 1.1, 1.1) + 1.7 * bump(x, y, -1.1, -1.1),
     grad_f: (x, y) => {
       const g1 = bump(x, y, 1.1, 1.1);
@@ -49,6 +52,7 @@ export const TERRAINS = [
   {
     id: 'lone-peak',
     label: 'Lone Peak',
+    tex: 'f = 2.6\\,e^{-(x^2+y^2)/2}',
     f: (x, y) => 2.6 * bump(x, y, 0, 0),
     grad_f: (x, y) => {
       const g = 2.6 * bump(x, y, 0, 0);
@@ -59,6 +63,7 @@ export const TERRAINS = [
   {
     id: 'ridge',
     label: 'Diagonal Ridge',
+    tex: 'f = x + y',
     f: (x, y) => x + y,
     grad_f: () => [1, 1],
     note: 'A tilted slope; height grows along x + y.',
@@ -66,37 +71,42 @@ export const TERRAINS = [
   {
     id: 'valley',
     label: 'Round Valley',
-    f: (x, y) => x * x + y * y,
-    grad_f: (x, y) => [2 * x, 2 * y],
-    note: 'A bowl-shaped basin, lowest at the centre.',
+    tex: 'f = 0.3\\,(x^2 + y^2)',
+    f: (x, y) => 0.3 * (x * x + y * y),
+    grad_f: (x, y) => [0.6 * x, 0.6 * y],
+    note: 'A gentle bowl-shaped basin, lowest at the centre.',
   },
   {
     id: 'crater',
     label: 'Crater Dome',
-    f: (x, y) => -(x * x + y * y),
-    grad_f: (x, y) => [-2 * x, -2 * y],
-    note: 'An inverted bowl peaking at the centre.',
+    tex: 'f = -0.3\\,(x^2 + y^2)',
+    f: (x, y) => -0.3 * (x * x + y * y),
+    grad_f: (x, y) => [-0.6 * x, -0.6 * y],
+    note: 'A gentle inverted bowl peaking at the centre.',
   },
   {
     id: 'saddle',
     label: 'Mountain Pass',
-    f: (x, y) => x * x - y * y,
-    grad_f: (x, y) => [2 * x, -2 * y],
-    note: 'A saddle / pass: up one way, down the other.',
+    tex: 'f = 0.3\\,(x^2 - y^2)',
+    f: (x, y) => 0.3 * (x * x - y * y),
+    grad_f: (x, y) => [0.6 * x, -0.6 * y],
+    note: 'A gentle saddle / pass: up one way, down the other.',
   },
   {
     id: 'monkey',
     label: "Monkey's Bend",
-    f: (x, y) => x * x * y,
-    grad_f: (x, y) => [2 * x * y, x * x],
-    note: 'x²y — several critical points along a route.',
+    tex: 'f = 0.3\\,x^2 y',
+    f: (x, y) => 0.3 * x * x * y,
+    grad_f: (x, y) => [0.6 * x * y, 0.3 * x * x],
+    note: 'A gentler x²y — several critical points along a route.',
   },
   {
     id: 'gorge',
     label: 'Twisting Gorge',
-    f: (x, y) => x * y,
-    grad_f: (x, y) => [y, x],
-    note: 'A hyperbolic saddle field (x·y).',
+    tex: 'f = 0.3\\,x y',
+    f: (x, y) => 0.3 * x * y,
+    grad_f: (x, y) => [0.3 * y, 0.3 * x],
+    note: 'A gentle hyperbolic saddle field (x·y).',
   },
 ];
 
@@ -105,6 +115,7 @@ export const ROUTES = [
   {
     id: 'loop-small',
     label: 'Small Loop · x² + y² = 1',
+    tex: 'x^2 + y^2 = 1',
     g: (x, y) => x * x + y * y - 1,
     grad_g: (x, y) => [2 * x, 2 * y],
     domain: { xMin: -2, xMax: 2, yMin: -2, yMax: 2 },
@@ -114,6 +125,7 @@ export const ROUTES = [
   {
     id: 'loop-wide',
     label: 'Wide Loop · x² + y² = 4',
+    tex: 'x^2 + y^2 = 4',
     g: (x, y) => x * x + y * y - 4,
     grad_g: (x, y) => [2 * x, 2 * y],
     domain: { xMin: -3, xMax: 3, yMin: -3, yMax: 3 },
@@ -123,6 +135,7 @@ export const ROUTES = [
   {
     id: 'loop-mid',
     label: 'Mid Loop · x² + y² = 3',
+    tex: 'x^2 + y^2 = 3',
     g: (x, y) => x * x + y * y - 3,
     grad_g: (x, y) => [2 * x, 2 * y],
     domain: { xMin: -2.5, xMax: 2.5, yMin: -2.5, yMax: 2.5 },
@@ -132,6 +145,7 @@ export const ROUTES = [
   {
     id: 'ridgeline',
     label: 'Straight Ridgeline · x + y = 1',
+    tex: 'x + y = 1',
     g: (x, y) => x + y - 1,
     grad_g: () => [1, 1],
     domain: { xMin: -2.5, xMax: 2.5, yMin: -2.5, yMax: 2.5 },
@@ -141,6 +155,7 @@ export const ROUTES = [
   {
     id: 'oval',
     label: 'Oval Trail · x²/8 + y²/2 = 1',
+    tex: '\\frac{x^2}{8} + \\frac{y^2}{2} = 1',
     g: (x, y) => (x * x) / 8 + (y * y) / 2 - 1,
     grad_g: (x, y) => [x / 4, y],
     domain: { xMin: -3.5, xMax: 3.5, yMin: -2.2, yMax: 2.2 },
@@ -150,6 +165,7 @@ export const ROUTES = [
   {
     id: 'offset-loop',
     label: 'Offset Loop · (x-1)² + (y-1)² = 2',
+    tex: '(x-1)^2 + (y-1)^2 = 2',
     g: (x, y) => (x - 1) * (x - 1) + (y - 1) * (y - 1) - 2,
     grad_g: (x, y) => [2 * (x - 1), 2 * (y - 1)],
     domain: { xMin: -2, xMax: 3.5, yMin: -2, yMax: 3.5 },
@@ -173,6 +189,8 @@ export function combinePreset(terrain, route) {
   return {
     id: `${terrain.id}__${route.id}`,
     label: `${terrain.label} on ${route.label}`,
+    tex: terrain.tex,
+    gtex: route.tex,
     f: terrain.f,
     grad_f: terrain.grad_f,
     g: route.g,

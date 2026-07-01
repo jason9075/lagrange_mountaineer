@@ -13,7 +13,6 @@ import { optionsOf } from './presetSelector.js';
  * @typedef {Object} PanelState
  * @property {string}  terrain
  * @property {string}  route
- * @property {number}  speed
  * @property {number}  heightScale
  * @property {boolean} showHiker
  * @property {boolean} showFlag
@@ -53,12 +52,9 @@ export function buildControlPanel(state, cb) {
     .name('Route (g=0)')
     .onChange((id) => cb.onRoute(id));
   scene
-    .add(state, 'heightScale', 0.1, 1.2, 0.05)
+    .add(state, 'heightScale', 0.1, 1.0, 0.05)
     .name('Height Scale')
     .onChange((v) => cb.onHeightScale(v));
-
-  const params = gui.addFolder('Parameters');
-  params.add(state, 'speed', 0.1, 3, 0.1).name('Animation Speed');
 
   const vis = gui.addFolder('Visibility');
   vis.add(state, 'showHiker').name('Hiker').onChange(cb.onVisibility);

@@ -40,31 +40,79 @@ export function solveConstraint(preset, path, closed) {
     candidates.push({ x, y, f: fs[i], score, index: i });
   }
   // A local extremum along an *open* curve may just be a domain-boundary
-  // artifact where ∇f is not parallel to ∇g. So first keep only genuinely
-  // parallel candidates (the real Lagrange points); among those, pick the
-  // sharpest summit/basin — the one whose height deviates most from the mean.
-  // If sampling is too coarse to yield any, fall back to the most-parallel one.
+  // artifact where ∇f is not parallel to ∇g. Keep only genuinely parallel
+  // candidates — the real Lagrange points.
   const meanF = fs.reduce((s, v) => s + v, 0) / n;
   const PARALLEL = 0.15;
-  const parallelSet = candidates.filter((c) => c.score <= PARALLEL);
+  let parallelSet = candidates.filter((c) => c.score <= PARALLEL);
 
-  let target;
-  if (parallelSet.length) {
-    parallelSet.sort((a, b) => Math.abs(b.f - meanF) - Math.abs(a.f - meanF));
-    target = parallelSet[0];
-  } else {
-    candidates.sort((a, b) => a.score - b.score);
-    target = candidates[0];
+  // Dense sampling (and flat plateaus) can flag many adjacent indices for the
+  // same extremum. Cluster candidates whose indices are close and keep the
+  // sharpest per cluster, so each real critical point yields exactly one flag.
+  const gap = Math.max(3, Math.floor(n * 0.03));
+  parallelSet.sort((a, b) => a.index - b.index);
+  const clusters = [];
+  for (const c of parallelSet) {
+    const cur = clusters[clusters.length - 1];
+    if (cur && c.index - cur.lastIndex <= gap) {
+      cur.lastIndex = c.index;
+      if (Math.abs(c.f - meanF) > Math.abs(cur.rep.f - meanF)) cur.rep = c;
+    } else {
+      clusters.push({ rep: c, lastIndex: c.index });
+    }
   }
-  target = target ?? {
-    x: path[Math.floor(n / 2)][0],
-    y: path[Math.floor(n / 2)][1],
-    f: fs[Math.floor(n / 2)],
-    score: 1,
-    index: Math.floor(n / 2),
-  };
+  // On a closed curve, merge a cluster straddling the sample seam (index 0/n-1).
+  if (closed && clusters.length > 1) {
+    const first = clusters[0];
+    const last = clusters[clusters.length - 1];
+    if (n - 1 - last.lastIndex + first.rep.index <= gap) {
+      if (Math.abs(last.rep.f - meanF) <= Math.abs(first.rep.f - meanF)) clusters.pop();
+      else clusters.shift();
+    }
+  }
+
+  let criticals = clusters.map((k) => k.rep);
+  // A constant field on the curve produces critical points everywhere; that is
+  // degenerate, so collapse an implausibly large set to its single sharpest.
+  if (criticals.length > 12) {
+    criticals = [criticals.reduce((a, b) =>
+      (Math.abs(b.f - meanF) > Math.abs(a.f - meanF) ? b : a))];
+  }
+  // Fallback: if nothing was parallel, use the single most-parallel candidate.
+  if (criticals.length === 0) {
+    const best = candidates.slice().sort((a, b) => a.score - b.score)[0] ?? {
+      x: path[Math.floor(n / 2)][0],
+      y: path[Math.floor(n / 2)][1],
+      f: fs[Math.floor(n / 2)],
+      score: 1,
+      index: Math.floor(n / 2),
+    };
+    criticals = [best];
+  }
+
+  // Classify each critical point (local max/min) and compute its multiplier λ,
+  // where ∇f = λ∇g ⇒ λ = (∇f · ∇g) / (∇g · ∇g).
+  // Compare a few steps away (not ±1) so a closed loop's duplicate seam point
+  // never skews the max/min classification.
+  const w = Math.max(2, Math.floor(gap / 2));
+  for (const c of criticals) {
+    const i = c.index;
+    const a = fs[(i - w + n) % n];
+    const b = fs[(i + w) % n];
+    c.kind = c.f >= a && c.f >= b ? 'max' : c.f <= a && c.f <= b ? 'min' : 'max';
+    const gf = preset.grad_f(c.x, c.y);
+    const gg = preset.grad_g(c.x, c.y);
+    const gg2 = gg[0] * gg[0] + gg[1] * gg[1];
+    c.lambda = gg2 < 1e-9 ? 0 : (gf[0] * gg[0] + gf[1] * gg[1]) / gg2;
+  }
+  criticals.sort((a, b) => a.index - b.index);
+
+  // The "primary" target is the sharpest summit/basin.
+  const target = criticals.reduce((a, b) =>
+    (Math.abs(b.f - meanF) > Math.abs(a.f - meanF) ? b : a));
 
   return {
+    criticals,
     targetIndex: target.index,
     targetFrac: target.index / (n - 1),
     target,
