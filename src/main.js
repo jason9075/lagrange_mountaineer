@@ -18,7 +18,7 @@ import hdrUrl from '../assets/horn-koppe_spring_1k.hdr?url';
 import {
   TERRAINS, ROUTES, DEFAULT_TERRAIN, DEFAULT_ROUTE, combinePreset,
 } from './presets.js';
-import { projectToConstraint, parallelScore } from './math/gradient.js';
+import { projectToConstraint } from './math/gradient.js';
 import { sampleConstraint } from './math/curveSampler.js';
 import { solveConstraint } from './math/constraintSolver.js';
 
@@ -173,6 +173,8 @@ const anim = {
   direction: 1,
   queue: [],       // flag indices to visit, in walking order
   queuePos: 0,
+  jumping: false,  // "no extremum" acknowledgement: two little hops
+  jumpT: 0,
 };
 
 const clock = new THREE.Clock();
@@ -257,6 +259,7 @@ function loadPreset(preset) {
   anim.walking = false;
   anim.queue = [];
   anim.queuePos = 0;
+  anim.jumping = false;
   hoveredFlag = null; // flags are rebuilt; drop any stale hover reference
   buildWorld();
   updateFormula();
@@ -330,6 +333,9 @@ buildControlPanel(state, {
 function startWalk() {
   if (!world) return;
   if (world.solution.degenerate || world.flags.length === 0) {
+    // Nothing to climb to — the hiker hops twice to acknowledge the press.
+    anim.jumping = true;
+    anim.jumpT = 0;
     statusEl.textContent = degenerateMessage();
     return;
   }
@@ -356,6 +362,7 @@ function resetWalk() {
   anim.walking = false;
   anim.queue = [];
   anim.queuePos = 0;
+  anim.jumping = false;
   world.flags.forEach((f) => { f.plant = 0; f.triggered = false; f.fl.setProgress(0); });
   statusEl.textContent = 'Reset to start. Press Go.';
 }
@@ -406,18 +413,24 @@ function stepAnimation(dt) {
     }
   }
 
-  // Position the hiker + facing.
-  const wp = lerpArray(world.worldPoints, anim.progress, world.closed, hikerPos);
+  // Ground position + facing along the trail.
+  lerpArray(world.worldPoints, anim.progress, world.closed, hikerPos);
   lerpArray(world.worldPoints, anim.progress + 0.5 * anim.direction, world.closed, lookPos);
-  world.hiker.placeAt(wp, lookPos);
 
-  // Gradients at the current math point drive the arrows.
+  // Gradients at the current math point drive the (fixed-colour) arrows,
+  // anchored at the hiker's ground position.
   const [mx, my] = lerpArray(world.pathPoints, anim.progress, world.closed);
   tmpMath[0] = mx; tmpMath[1] = my;
-  const gradF = world.preset.grad_f(mx, my);
-  const gradG = world.preset.grad_g(mx, my);
-  const parallel = parallelScore(gradF, gradG) < 0.05;
-  world.arrows.update(hikerPos, gradF, gradG, parallel);
+  world.arrows.update(hikerPos, world.preset.grad_f(mx, my), world.preset.grad_g(mx, my));
+
+  // Two little hops when there is no extremum to walk to.
+  if (anim.jumping) {
+    anim.jumpT += dt;
+    const phase = anim.jumpT / 0.9; // ~0.9s for two hops
+    if (phase >= 1) anim.jumping = false;
+    else hikerPos.y += Math.abs(Math.sin(phase * Math.PI * 2)) * 0.35;
+  }
+  world.hiker.placeAt(hikerPos, lookPos);
 
   // Advance the plant animation + cloth wave of every triggered flag.
   for (const f of world.flags) {
@@ -473,8 +486,9 @@ const modalCopy = {
     $\\lambda \\in \\mathbb{R}$ with</p>
     <p>$$ \\nabla f(x_0,y_0) = \\lambda\\, \\nabla g(x_0,y_0) $$</p>
     <p>This is the moment the <strong>red arrow</strong> ($\\nabla f$) and the
-    <strong>blue arrow</strong> ($\\nabla g$) become perfectly parallel — the app
-    paints them <strong>gold</strong> to mark it.</p>
+    <strong>blue arrow</strong> ($\\nabla g$) become perfectly parallel — exactly
+    the condition the multiplier method detects, and where the hiker plants a
+    flag (red for a maximum, blue for a minimum).</p>
 
     <h3>3 · The Lagrangian function</h3>
     <p>To turn this geometric root-finding into a standard algorithm, define the
@@ -526,8 +540,8 @@ const modalCopy = {
     $\\lambda \\in \\mathbb{R}$，使得：</p>
     <p>$$ \\nabla f(x_0,y_0) = \\lambda\\, \\nabla g(x_0,y_0) $$</p>
     <p>這就是代表地形梯度的<strong>紅色箭頭</strong>（$\\nabla f$）與代表步道法向量的
-    <strong>藍色箭頭</strong>（$\\nabla g$）在極值點完美平行的數學實證——此時兩支箭頭
-    會一起轉為<strong>金色</strong>。</p>
+    <strong>藍色箭頭</strong>（$\\nabla g$）在極值點完美平行的數學實證——這正是乘數
+    條件偵測到的時刻，小人便在該處插旗（紅旗代表極大、藍旗代表極小）。</p>
 
     <h3>4. 構建拉格朗日函數</h3>
     <p>為了將這個幾何約束尋根問題轉化為標準的求根演算法，我們定義拉格朗日函數

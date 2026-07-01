@@ -1,18 +1,19 @@
 /**
  * @file The ∇f (red) and ∇g (blue) gradient arrows that follow the hiker.
- * When the two become parallel they both turn gold to flag the critical point.
+ * The colours are fixed — red always means ∇f, blue always means ∇g — so the
+ * arrows are never recoloured mid-run (that would be misleading). Parallelism
+ * is communicated by the flags, not by a colour change.
  */
 
 import * as THREE from 'three';
 
 const RED = 0xd1495b; // ∇f
 const BLUE = 0x2e86ab; // ∇g
-const GOLD = 0xf4c430; // parallel → critical point
 
 /**
  * @returns {{
  *   group:THREE.Group,
- *   update:(origin:THREE.Vector3, gradF:[number,number], gradG:[number,number], parallel:boolean)=>void
+ *   update:(origin:THREE.Vector3, gradF:[number,number], gradG:[number,number])=>void
  * }}
  */
 export function createArrows() {
@@ -32,9 +33,8 @@ export function createArrows() {
    * @param {THREE.Vector3} origin
    * @param {[number,number]} gradF
    * @param {[number,number]} gradG
-   * @param {boolean} parallel
    */
-  function update(origin, gradF, gradG, parallel) {
+  function update(origin, gradF, gradG) {
     arrowF.position.copy(origin);
     arrowG.position.copy(origin);
 
@@ -46,9 +46,6 @@ export function createArrows() {
     // Normalised lengths keep arrows readable regardless of gradient scale.
     arrowF.setLength(0.7, 0.16, 0.09);
     arrowG.setLength(0.55, 0.14, 0.08);
-
-    arrowF.setColor(parallel ? GOLD : RED);
-    arrowG.setColor(parallel ? GOLD : BLUE);
   }
 
   return { group, update };
